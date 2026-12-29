@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="400" viewBox="0 0 660 400">
+<title>Органы цветкового растения</title><rect width="600" height="400" fill="white"/>
+<g transform="translate(100 0)"><path d="M170 285 H530" stroke="#777" stroke-dasharray="6 5"/>
+<path d="M350 90 V290" stroke="#222" stroke-width="7" fill="none"/>
+<path d="M350 290 Q335 330 300 375 M350 290 Q360 340 365 382 M350 292 Q390 330 425 360 M330 330 L350 350" stroke="#222" stroke-width="4" fill="none"/>
+<path d="M350 220 Q260 220 250 160 Q320 155 350 220Z M350 180 Q435 175 450 120 Q380 115 350 180Z" fill="#eee" stroke="#222" stroke-width="3"/>
+<g fill="#fff" stroke="#222" stroke-width="2"><circle cx="350" cy="55" r="22"/><circle cx="378" cy="78" r="22"/><circle cx="365" cy="108" r="22"/><circle cx="333" cy="108" r="22"/><circle cx="322" cy="78" r="22"/><circle cx="350" cy="82" r="15" fill="#ccc"/></g>
+</g>
+<g font-family="DejaVu Sans, Arial, sans-serif" font-size="22" fill="#111">
+<path d="M170 180 H390 M170 250 H450 M170 340 H420 M170 80 H425" stroke="#555" fill="none"/>
+<text x="10" y="187">1 — Лист</text><text x="10" y="257">2 — Стебель</text><text x="10" y="347">3 — Корень</text><text x="10" y="87">4 — Цветок</text>
+</g></svg>
