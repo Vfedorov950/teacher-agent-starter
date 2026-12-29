@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Схемы SVG для урока: цепочка, цикл, сравнение, столбчатая диаграмма, Graphviz."""
+"""Схемы SVG для урока: цепочка, цикл, сравнение, столбчатая диаграмма, растение, Graphviz."""
 import argparse
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,9 @@ sys.dont_write_bytecode = True
 # Установленный навык содержит common.py; в исходной папке он общий.
 sys.path.insert(0, str(_SKILL_DIR if (_SKILL_DIR / "common.py").is_file() else _SKILL_DIR.parent))
 from common import read_json, run
+
+
+METADATA = """<metadata xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:RDF><rdf:Description rdf:about=""><dc:creator>учебный набор курса</dc:creator><dc:description>Схема создана для учебного курса «ИИ-агенты для учителя».</dc:description><dc:rights>MIT</dc:rights></rdf:Description></rdf:RDF></metadata>"""
 
 
 def label(x, y, value, width=20, size=18, anchor="middle"):
@@ -42,6 +46,7 @@ def save(path, title, w, h, body):
     out.parent.mkdir(parents=True, exist_ok=True)
     svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
 <title>{escape(title)}</title>
+{METADATA}
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#222"/></marker></defs>
 <rect width="100%" height="100%" fill="white"/>
 <g font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" fill="#111">
@@ -108,8 +113,49 @@ def fallback_graph(d, out, key, ids):
     return save(out, d.get("title", "Схема"), w, h, "".join(body))
 
 
+def draw_plant(d, out, key=False):
+    """Органы цветкового растения: короткие выноски к каждому органу."""
+    title = d.get("title", "Органы цветкового растения")
+    # Номер, название, сторона, начало выноски, конец выноски на органе, y.
+    parts = [
+        (1, "Лист", "left", 232, 274, 190),
+        (2, "Стебель", "right", 384, 350, 250),
+        (3, "Корень", "left", 292, 325, 340),
+        (4, "Цветок", "right", 432, 390, 78),
+    ]
+    labels = []
+    for n, name, side, start, end, y in parts:
+        text = f"{n} — {name}" if key else str(n)
+        anchor = "end" if side == "left" else "start"
+        tx = start - 8 if side == "left" else start + 8
+        labels.append(f'<path d="M{start} {y} H{end}" stroke="#555" stroke-width="1.5" fill="none"/>')
+        labels.append(f'<text x="{tx}" y="{y + 7}" text-anchor="{anchor}">{text}</text>')
+
+    # Одинаковый центр рисунка; в ключе оставлено место для названий органов.
+    x, w = (100, 500) if key else (185, 295)
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="375" viewBox="{x} 20 {w} 375">
+<title>{escape(title)}</title>
+{METADATA}
+<rect x="{x}" y="20" width="{w}" height="375" fill="white"/>
+<path d="M250 285 H450" stroke="#777" stroke-dasharray="6 5"/>
+<path d="M350 90 V290" stroke="#222" stroke-width="7" fill="none"/>
+<path d="M350 290 Q335 330 300 375 M350 290 Q360 340 365 382 M350 292 Q390 330 425 360 M330 330 L350 350" stroke="#222" stroke-width="4" fill="none"/>
+<path d="M350 220 Q260 220 250 160 Q320 155 350 220Z M350 180 Q435 175 450 120 Q380 115 350 180Z" fill="#eee" stroke="#222" stroke-width="3"/>
+<g fill="#fff" stroke="#222" stroke-width="2"><circle cx="350" cy="55" r="22"/><circle cx="378" cy="78" r="22"/><circle cx="365" cy="108" r="22"/><circle cx="333" cy="108" r="22"/><circle cx="322" cy="78" r="22"/><circle cx="350" cy="82" r="15" fill="#ccc"/></g>
+<g font-family="DejaVu Sans, Arial, sans-serif" font-size="22" fill="#111">
+{chr(10).join(labels)}
+</g></svg>
+"""
+    p = Path(out)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(svg, encoding="utf-8")
+    print(p.resolve())
+
+
 def draw(d, out, key=False):
     kind = d.get("type")
+    if kind == "plant":
+        return draw_plant(d, out, key)
     title = d.get("title", "Схема")
     hide = set() if key else set(d.get("hide", []))
 
@@ -218,11 +264,12 @@ def draw(d, out, key=False):
             raise ValueError("Ошибка Graphviz: " + r.stderr)
         p = Path(out)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(r.stdout, encoding="utf-8")
+        svg = re.sub(r"(<svg\b[^>]*>)", lambda m: m.group(1) + "\n" + METADATA, r.stdout, count=1)
+        p.write_text(svg, encoding="utf-8")
         print(p.resolve())
         return
 
-    raise ValueError("type: допустимо flow, cycle, bar или graph")
+    raise ValueError("type: допустимо flow, cycle, bar, graph или plant")
 
 
 def main():

@@ -120,7 +120,7 @@ try {
     if ($null -ne $backup) {
         Write-Host "Резервная копия прежних файлов: $backup"
     }
-    Write-Host 'opencode.json не изменён. Перезапустите Мультитул и выберите агента uchebny-agent.'
+    Write-Host 'opencode.json не изменён. Перезапустите Мультитул и откройте через Ctrl+O папку занятия: учебный агент включится автоматически.'
 }
 catch {
     $code = 1

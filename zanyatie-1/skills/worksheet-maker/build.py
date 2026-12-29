@@ -3,12 +3,14 @@
 import argparse
 import base64
 import html
+import re
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
 _SKILL_DIR = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
@@ -24,6 +26,43 @@ def multiline(x):
     return E(x).replace("\n", "<br>")
 
 
+def svg_caption(p):
+    """Подпись из метаданных автора и лицензии внутри SVG."""
+    if p.suffix.lower() != ".svg":
+        return ""
+    try:
+        text = p.read_bytes().decode("utf-8-sig")
+        # Внешние определения сущностей для подписи не нужны.
+        text = re.sub(r"<!DOCTYPE\s+svg\b[^\[>]*>", "", text, flags=re.I)
+        if re.search(r"<!DOCTYPE|<!ENTITY", text, flags=re.I):
+            return ""
+        root = ET.fromstring(text)
+    except (UnicodeDecodeError, ET.ParseError):
+        return ""
+
+    def local(tag):
+        return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
+
+    author, license_name = "", ""
+    for md in root:
+        if local(md.tag) != "metadata":
+            continue
+        for el in md.iter():
+            name = local(el.tag)
+            value = " ".join("".join(el.itertext()).split())
+            if name == "creator" and value and not author:
+                author = value
+            elif name in ("rights", "license") and value and not license_name:
+                license_name = value
+    if author and license_name:
+        return f"Схема: {author}, {license_name}"
+    if author:
+        return f"Схема: {author}"
+    if license_name:
+        return f"Схема: {license_name}"
+    return ""
+
+
 def image_html(task, base):
     if not task.get("image"):
         return ""
@@ -37,6 +76,20 @@ def image_html(task, base):
     data = base64.b64encode(p.read_bytes()).decode("ascii")
     alt = task.get("image_alt", "Иллюстрация к заданию")
     caption = task.get("caption", "")
+    embedded = svg_caption(p)
+    if embedded:
+        current = str(caption or "").strip()
+        unknown = re.search(
+            r"(?:автор|лицензи|источник)[^.\n]{0,80}(?:не\s*(?:указан|извест)|неизвест)"
+            r"|(?:автор|лицензи)\w*(?:\s+и\s+\w+)?\s+не\s*определ",
+            current, flags=re.I)
+        if not current or unknown:
+            caption = embedded
+        elif embedded.casefold() not in current.casefold():
+            credit = embedded.removeprefix("Схема: ") if hasattr(embedded, "removeprefix") else embedded[len("Схема: "):]
+            parts = [part.strip() for part in credit.split(", ")]
+            if not all(part.casefold() in current.casefold() for part in parts):
+                caption = current + (" " if current.endswith((".", "!", "?")) else ". ") + embedded
     cap = f"<figcaption>{E(caption)}</figcaption>" if caption else ""
     return f'<figure><img src="data:{mime};base64,{data}" alt="{E(alt)}">{cap}</figure>'
 
