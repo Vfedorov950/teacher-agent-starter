@@ -51,18 +51,26 @@ def subject_line(spec):
 
 
 def grid_svg():
-    """Клетка 5 мм явными линиями: SVG-паттерн headless-Chrome не печатает."""
+    """Клетка 5 мм явными линиями от левого поля до правого и от верхнего до нижнего.
+    Крайние линии сдвинуты внутрь на полтолщины, чтобы их не срезало."""
+    w, h, step, sw = 184.0, 272.0, 5.0, 0.18
     lines = []
     x = 0.0
-    while x <= 210.01:
-        lines.append(f'<line x1="{x:.1f}" y1="0" x2="{x:.1f}" y2="297"/>')
-        x += 5
+    while x <= w + 0.01:
+        xx = min(max(x, sw / 2), w - sw / 2)
+        lines.append(f'<line x1="{xx:.2f}" y1="0" x2="{xx:.2f}" y2="{h:.1f}"/>')
+        x += step
+    if (w - sw / 2) - xx > 0.5:
+        lines.append(f'<line x1="{w - sw / 2:.2f}" y1="0" x2="{w - sw / 2:.2f}" y2="{h:.1f}"/>')
     y = 0.0
-    while y <= 297.01:
-        lines.append(f'<line x1="0" y1="{y:.1f}" x2="210" y2="{y:.1f}"/>')
-        y += 5
-    return ('<svg class="gridbg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" preserveAspectRatio="none">'
-            '<g stroke="#c9d3dc" stroke-width="0.18">' + "".join(lines) + "</g></svg>")
+    while y <= h + 0.01:
+        yy = min(max(y, sw / 2), h - sw / 2)
+        lines.append(f'<line x1="0" y1="{yy:.2f}" x2="{w:.1f}" y2="{yy:.2f}"/>')
+        y += step
+    if (h - sw / 2) - yy > 0.5:
+        lines.append(f'<line x1="0" y1="{h - sw / 2:.2f}" x2="{w:.1f}" y2="{h - sw / 2:.2f}"/>')
+    return (f'<svg class="gridbg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.0f} {h:.0f}" preserveAspectRatio="none">'
+            f'<g stroke="#c9d3dc" stroke-width="{sw}">' + "".join(lines) + "</g></svg>")
 
 
 def svg_caption(p):
@@ -260,7 +268,7 @@ def document(spec, key, base):
     answer_css = {
         "plain": "border-bottom: 0.3mm solid #999; height: 8mm;",
         "lines": "border-bottom: 0.3mm solid #888; height: 8mm;",
-        "grid": "height: 10mm;",
+        "grid": "height: 15mm;",
     }[layout]
     if key:
         answer_css = "display: none;"
@@ -318,7 +326,7 @@ body {{ margin: 0 auto; background: white; width: 210mm; min-height: 297mm; padd
 font-family: "PT Sans", "Segoe UI", "Noto Sans", Arial, "Liberation Sans", sans-serif;
 font-size: {'16pt' if primary else '12pt'}; line-height: 1.35; color: #111;
 -webkit-print-color-adjust: exact; print-color-adjust: exact; position: relative; }}
-.gridbg {{ position: fixed; top: -12mm; left: -13mm; width: 210mm; height: 297mm; z-index: 0; }}
+.gridbg {{ position: fixed; top: 0; left: 0; width: 184mm; height: 272mm; z-index: 0; }}
 body > *:not(.gridbg) {{ position: relative; z-index: 1; }}
 h1 {{ font-size: 1.45em; margin: 0 0 1.5mm; line-height: 1.2; }}
 .meta {{ color: #333; margin-bottom: 2mm; }}
@@ -327,13 +335,15 @@ h1 {{ font-size: 1.45em; margin: 0 0 1.5mm; line-height: 1.2; }}
 .student i {{ display: inline-block; border-bottom: 0.3mm solid #444; height: 4.5mm; margin-left: 1.5mm; }}
 .w-name {{ width: 70mm; }} .w-class {{ width: 18mm; }} .w-date {{ width: 28mm; }}
 section {{ margin: 0 0 4mm; break-inside: avoid; }}
-.q {{ line-height: 1.6; }}
+.q {{ line-height: 2.05; }}
+section {{ margin-bottom: 3mm; }}
 .answer-line {{ {answer_css} }}
 .blank {{ display: inline-block; width: 7mm; border-bottom: 0.3mm solid #333; margin: 0 0.6mm; }}
 .katex {{ font-size: 1.12em; }}
+.katex .mfrac .fontsize-ensurer.reset-size6.size3 {{ font-size: 6em !important; }}
 .kx-display {{ display: block; text-align: center; margin: 1mm 0; }}
 figure {{ margin: 2mm 0; text-align: center; }}
-figure img {{ background: white; padding: 1mm 2mm; }}
+figure img {{ background: transparent; }}
 img {{ max-width: 100%; max-height: 105mm; object-fit: contain; }}
 figcaption {{ font-size: 8.5pt; color: #333; }}
 table {{ width: 100%; border-collapse: collapse; margin: 2mm 0; background: white; }}
@@ -344,7 +354,7 @@ blockquote {{ margin: 2mm 0 2mm 4mm; padding-left: 3mm; border-left: 0.5mm solid
 .demo {{ font-size: .7em; font-weight: normal; }}
 footer {{ border-top: .2mm solid #aaa; padding-top: 2mm; font-size: 9pt; margin-top: 4mm; }}
 @media print {{ html {{ background: white; }} body {{ width: auto; min-height: 0; padding: 0; }}
-  .gridbg {{ top: 0; left: 0; }} }}
+ }}
 @media screen and (max-width: 800px) {{ body {{ width: 100%; }} }}
 </style></head><body>
 {grid}<h1>{heading}{demo}</h1>

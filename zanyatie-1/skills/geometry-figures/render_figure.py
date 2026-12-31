@@ -50,8 +50,8 @@ TIKZSET = r"""\tikzset{
   fig/.style={draw=black, line width=0.9pt, line cap=round, line join=round},
   thinfig/.style={draw=black, line width=0.55pt, line cap=round, line join=round},
   dashfig/.style={draw=black, line width=0.55pt, dash pattern=on 2.4pt off 2pt},
-  lbl/.style={font=\fontsize{9.5}{11}\selectfont, inner sep=1.1pt, draw=none},
-  lblb/.style={font=\fontsize{12.5}{14.5}\selectfont, inner sep=1.0pt, draw=none},
+  lbl/.style={font=\fontsize{13}{15}\selectfont, inner sep=1.1pt, draw=none},
+  lblb/.style={font=\fontsize{13.5}{15.5}\selectfont, inner sep=1.0pt, draw=none},
   dot/.style={fill=black, draw=none, circle, inner sep=0.95pt},
   arr/.style={draw=black, line width=0.7pt, -{Stealth[length=2.4mm,width=1.7mm]}},
 }"""
@@ -114,7 +114,7 @@ def dots(pts):
 def label(p, text, style="lbl", anchor=None, shift=(0.0, 0.0)):
     q = v_add(p, shift)
     opts = style + (", anchor=%s" % anchor if anchor else "")
-    if ("_" in text or "^" in text) and not text.startswith("$"):
+    if not text.startswith("$"):  # буквы на чертеже — математическим курсивом, как в учебнике
         text = "$%s$" % text
     return r"\node[%s] at %s {%s};" % (opts, fmt(q), text)
 

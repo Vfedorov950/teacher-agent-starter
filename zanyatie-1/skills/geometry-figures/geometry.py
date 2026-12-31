@@ -17,7 +17,7 @@ def fmt(v):
     return f"{v:g}".replace(".", ",")
 
 
-def text(x, y, s, anchor="middle", size=20):
+def text(x, y, s, anchor="middle", size=22):
     return f'<text x="{x:.1f}" y="{y:.1f}" text-anchor="{anchor}" font-size="{size}">{escape(str(s))}</text>'
 
 
@@ -95,7 +95,7 @@ def main():
         for k, pt in pts.items():
             q = outward(pt, 24)
             body.append(f'<circle cx="{pt[0]:.1f}" cy="{pt[1]:.1f}" r="3"/>')
-            body.append(text(q[0], q[1] + 6, k, size=23))
+            body.append(text(q[0], q[1] + 6, k, size=25))
         if not a.hide_sides:
             for u, v, length in (("A", "B", c_), ("B", "C", a_), ("C", "A", b_)):
                 m = ((pts[u][0] + pts[v][0]) / 2, (pts[u][1] + pts[v][1]) / 2)
@@ -120,7 +120,7 @@ def main():
         pts = [(x,y+h),(x+w,y+h),(x+w,y),(x,y)]
         body.append('<polygon points="' + " ".join(f"{u:.1f},{v:.1f}" for u,v in pts) + '" fill="none" stroke="#111" stroke-width="2"/>')
         for (u,v), name, dx, dy in zip(pts, "ABCD", [-18,18,18,-18], [20,20,-10,-10]):
-            body.append(text(u+dx,v+dy,name,size=23))
+            body.append(text(u+dx,v+dy,name,size=25))
         mark = min(14, w/4, h/4)
         body.append(f'<path d="M{x},{y+h-mark}h{mark}v{mark}" fill="none" stroke="#111"/>')
         body += [text(W/2,y+h+28,fmt(a.width)), text(x+w+14,H/2+6,fmt(a.height),anchor="start")]
@@ -161,7 +161,7 @@ def main():
         step = 1 if n <= 10 else 2
         for i in range(-n,n+1):
             if i and i % step == 0:
-                body += [text(X(i),Y(0)+18,i,size=12),text(X(0)-8,Y(i)+4,i,anchor="end",size=12)]
+                body += [text(X(i),Y(0)+18,i,size=14),text(X(0)-8,Y(i)+4,i,anchor="end",size=14)]
         points = []
         for j in range(801):
             x = -n + 2*n*j/800
@@ -245,7 +245,7 @@ class Fig:
         self.body.append(f'<circle cx="{c[0]:.1f}" cy="{c[1]:.1f}" r="{r:.1f}" fill="none" stroke="#111" stroke-width="{STROKE}"/>')
         self.track((c[0] - r, c[1] - r), (c[0] + r, c[1] + r))
 
-    def label(self, p, s, size=17):
+    def label(self, p, s, size=19):
         s = str(s)
         w = 0.58 * size * len(s)
         self.body.append(f'<text x="{p[0]:.1f}" y="{p[1] + size * 0.35:.1f}" text-anchor="middle" font-size="{size}">{escape(s)}</text>')
@@ -279,7 +279,7 @@ class Fig:
             self.body.append(f'<path d="M{x1:.1f} {y1:.1f} A{rr:.1f} {rr:.1f} 0 0 1 {x2:.1f} {y2:.1f}" fill="none" stroke="#111" stroke-width="1.2"/>')
         if label:
             am = a1 + diff / 2
-            self.label((b[0] + (r + 16) * math.cos(am), b[1] + (r + 16) * math.sin(am)), label, size=15)
+            self.label((b[0] + (r + 16) * math.cos(am), b[1] + (r + 16) * math.sin(am)), label, size=17)
 
     def svg(self, pad=10):
         xs = [p[0] for p in self.pts]
@@ -290,8 +290,8 @@ class Fig:
         wmm, hmm = w / CELL * 5, h / CELL * 5
         return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{wmm:.1f}mm" height="{hmm:.1f}mm" '
                 f'viewBox="{x0:.1f} {y0:.1f} {w:.1f} {h:.1f}">'
-                '<rect x="-10000" y="-10000" width="20000" height="20000" fill="white"/>'
-                '<g font-family="PT Sans, Segoe UI, Arial, Liberation Sans, sans-serif" fill="#111">'
+                ''
+                '<g font-family="Times New Roman, Liberation Serif, PT Serif, serif" font-style="italic" fill="#111">'
                 + "".join(self.body) + "</g></svg>\n")
 
 
@@ -317,7 +317,7 @@ def _vertex_labels(f, pts, names, center=None):
         center = (sum(p[0] for p in pts.values()) / len(pts), sum(p[1] for p in pts.values()) / len(pts))
     for k, p in pts.items():
         d = _n(_sub(p, center))
-        f.label(_add(p, _mul(d, 17)), names.get(k, k), size=18)
+        f.label(_add(p, _mul(d, 17)), names.get(k, k), size=20)
         f.dot(p)
 
 
@@ -358,7 +358,7 @@ def fig_triangle(spec):
         f.line(pts[v], m, dash=bool(spec.get("dash", False)))
         f.dot(m)
         d = _n(_sub(m, center))
-        f.label(_add(m, _mul(d, 15)), spec.get("median_label", "M"), size=16)
+        f.label(_add(m, _mul(d, 15)), spec.get("median_label", "M"), size=18)
     if spec.get("altitude"):
         v = spec["altitude"].upper()
         u, w = [k for k in "ABC" if k != v]
@@ -375,7 +375,7 @@ def fig_triangle(spec):
         f.right_angle(h, pts[v], b if t < 1 else a, s=9)
         f.dot(h)
         dd = _n(_sub(h, center))
-        f.label(_add(h, _mul(dd, 15)), spec.get("altitude_label", "H"), size=16)
+        f.label(_add(h, _mul(dd, 15)), spec.get("altitude_label", "H"), size=18)
     if spec.get("bisector"):
         v = spec["bisector"].upper()
         u, w = [k for k in "ABC" if k != v]
@@ -387,7 +387,7 @@ def fig_triangle(spec):
         f.line(pts[v], p)
         f.dot(p)
         d = _n(_sub(p, center))
-        f.label(_add(p, _mul(d, 15)), spec.get("bisector_label", "L"), size=16)
+        f.label(_add(p, _mul(d, 15)), spec.get("bisector_label", "L"), size=18)
     if spec.get("midline"):
         u, w = _side_ends(spec["midline"])
         third = [k for k in "ABC" if k not in (u, w)][0]
@@ -400,11 +400,11 @@ def fig_triangle(spec):
         for side, val in (("AB", ab), ("BC", bc), ("CA", ca)):
             u, v = sides[side]
             m = _mid(pts[u], pts[v])
-            f.label(_add(m, _mul(_n(_sub(m, center)), 17)), fmt(val), size=16)
+            f.label(_add(m, _mul(_n(_sub(m, center)), 17)), fmt(val), size=18)
     for side, lab in (spec.get("side_labels") or {}).items():
         u, v = sides[side.upper()]
         m = _mid(pts[u], pts[v])
-        f.label(_add(m, _mul(_n(_sub(m, center)), 17)), lab, size=16)
+        f.label(_add(m, _mul(_n(_sub(m, center)), 17)), lab, size=18)
     for name, p in (spec.get("points") or {}).items():
         pass
     _vertex_labels(f, pts, names, center)
@@ -418,7 +418,7 @@ def fig_circle(spec):
     f.circle(o, r)
     if spec.get("center", True):
         f.dot(o)
-        f.label((o[0] - 12, o[1] + 12), spec.get("center_label", "O"), size=17)
+        f.label((o[0] - 12, o[1] + 12), spec.get("center_label", "O"), size=19)
     on = lambda deg: (o[0] + r * math.cos(math.radians(deg)), o[1] - r * math.sin(math.radians(deg)))
     if spec.get("radius", True):
         ang = float(spec.get("radius_angle", 35))
@@ -426,24 +426,24 @@ def fig_circle(spec):
         f.line(o, p)
         f.dot(p)
         m = _mid(o, p)
-        f.label((m[0] + 4, m[1] + 14), str(spec.get("radius_label", "R")), size=16)
+        f.label((m[0] + 4, m[1] + 14), str(spec.get("radius_label", "R")), size=18)
         d = _n(_sub(p, o))
-        f.label(_add(p, _mul(d, 16)), spec.get("radius_point", "A"), size=17)
+        f.label(_add(p, _mul(d, 16)), spec.get("radius_point", "A"), size=19)
     if spec.get("diameter"):
         a, b = on(150), on(-30)
         f.line(a, b)
         f.dot(a)
         f.dot(b)
-        f.label(_add(a, _mul(_n(_sub(a, o)), 16)), "M", size=17)
-        f.label(_add(b, _mul(_n(_sub(b, o)), 16)), "N", size=17)
+        f.label(_add(a, _mul(_n(_sub(a, o)), 16)), "M", size=19)
+        f.label(_add(b, _mul(_n(_sub(b, o)), 16)), "N", size=19)
     if spec.get("chord"):
         a1, a2 = (float(x) for x in (spec["chord"] if isinstance(spec["chord"], list) else [200, 255]))
         a, b = on(a1), on(a2)
         f.line(a, b)
         f.dot(a)
         f.dot(b)
-        f.label(_add(a, _mul(_n(_sub(a, o)), 16)), "C", size=17)
-        f.label(_add(b, _mul(_n(_sub(b, o)), 16)), "D", size=17)
+        f.label(_add(a, _mul(_n(_sub(a, o)), 16)), "C", size=19)
+        f.label(_add(b, _mul(_n(_sub(b, o)), 16)), "D", size=19)
     if spec.get("tangent"):
         p = on(float(spec.get("tangent_angle", 90)))
         d = _n((-p[1], p[0]))
@@ -468,15 +468,15 @@ def fig_angle(spec):
         d2 = float(spec["ray2_degrees"])
         c = (L * 0.9 * math.cos(math.radians(d2)), -L * 0.9 * math.sin(math.radians(d2)))
         f.line(o, c)
-        f.label((c[0] + 14 * math.cos(math.radians(d2)), c[1] - 14 * math.sin(math.radians(d2)) - 4), spec.get("ray2_label", "C"), size=17)
+        f.label((c[0] + 14 * math.cos(math.radians(d2)), c[1] - 14 * math.sin(math.radians(d2)) - 4), spec.get("ray2_label", "C"), size=19)
     if abs(deg - 90) < 1e-6:
         f.right_angle(o, a, b)
     else:
         f.angle_arc(o, a, b, r=26, label=spec.get("label"))
     f.dot(o)
-    f.label((o[0] - 14, o[1] + 12), spec.get("vertex", "O"), size=17)
-    f.label((a[0] + 14, a[1] + 6), spec.get("ray1", "A"), size=17)
-    f.label((b[0] + 14 * math.cos(math.radians(deg)), b[1] - 14 * math.sin(math.radians(deg)) - 6), spec.get("ray3", "B"), size=17)
+    f.label((o[0] - 14, o[1] + 12), spec.get("vertex", "O"), size=19)
+    f.label((a[0] + 14, a[1] + 6), spec.get("ray1", "A"), size=19)
+    f.label((b[0] + 14 * math.cos(math.radians(deg)), b[1] - 14 * math.sin(math.radians(deg)) - 6), spec.get("ray3", "B"), size=19)
     return f
 
 
@@ -498,9 +498,9 @@ def fig_parallel(spec):
     f.line(_sub(p_bot, _mul(d, ext)), _add(p_top, _mul(d, ext)))
     for y, x in ((-h / 2, w / 2 - 1.2 * CELL), (h / 2, w / 2 - 1.2 * CELL)):
         f.body.append(f'<path d="M{x - 4:.1f} {y - 5:.1f} L{x + 3:.1f} {y:.1f} L{x - 4:.1f} {y + 5:.1f}" fill="none" stroke="#111" stroke-width="1.3"/>')
-    f.label((w / 2 + 10, -h / 2 + 4), "a", size=16)
-    f.label((w / 2 + 10, h / 2 + 4), "b", size=16)
-    f.label(_add(p_top, _mul(d, ext + 10)), "c", size=16)
+    f.label((w / 2 + 10, -h / 2 + 4), "a", size=18)
+    f.label((w / 2 + 10, h / 2 + 4), "b", size=18)
+    f.label(_add(p_top, _mul(d, ext + 10)), "c", size=18)
     marks = spec.get("mark") or {}
     # углы: 1-4 у верхней прямой (1 правый верхний, далее против часовой), 5-8 у нижней
     names = {"1": (p_top, 0), "2": (p_top, 1), "3": (p_top, 2), "4": (p_top, 3),
@@ -520,7 +520,7 @@ def fig_parallel(spec):
             sectors = [((1, 0), _mul(up, -1)), (_mul(up, -1), (-1, 0)), ((-1, 0), up), (up, (1, 0))]
             u, v = sectors[idx]
             bis = _n(_add(_n(u), _n(v)))
-            f.label(_add(p, _mul(bis, 24)), k, size=14)
+            f.label(_add(p, _mul(bis, 24)), k, size=16)
     return f
 
 
@@ -541,7 +541,7 @@ def fig_quad(spec):
         if kind == "parallelogram":
             o = _mid(A, C)
             f.dot(o)
-            f.label((o[0] + 4, o[1] - 13), "O", size=16)
+            f.label((o[0] + 4, o[1] - 13), "O", size=18)
     if spec.get("midline") and kind == "trapezoid":
         m1, m2 = _mid(A, D), _mid(B, C)
         f.line(m1, m2)
@@ -552,7 +552,7 @@ def fig_quad(spec):
     center = (sum(p[0] for p in pts) / 4, sum(p[1] for p in pts) / 4)
     for p, nm in zip(pts, "ABCD"):
         d = _n(_sub(p, center))
-        f.label(_add(p, _mul(d, 17)), names.get(nm, nm), size=18)
+        f.label(_add(p, _mul(d, 17)), names.get(nm, nm), size=20)
     return f
 
 

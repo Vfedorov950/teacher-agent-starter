@@ -48,13 +48,13 @@ def plain_to_tex(s):
     def frac_cmd(m):
         nonlocal found
         found = True
-        return keep(r"\frac{%s}{%s}" % (m.group(1), m.group(2)))
+        return keep(r"\dfrac{%s}{%s}" % (m.group(1), m.group(2)))
     s = re.sub(r"\\frac\{([^{}]+)\}\{([^{}]+)\}", frac_cmd, s)
 
     def mixed(m):
         nonlocal found
         found = True
-        return keep(r"%s\frac{%s}{%s}" % (m.group(1), m.group(2), m.group(3)))
+        return keep(r"%s\dfrac{%s}{%s}" % (m.group(1), m.group(2), m.group(3)))
     s = MIXED_RE.sub(mixed, s)
 
     def frac(m):
@@ -64,7 +64,7 @@ def plain_to_tex(s):
             return m.group(0)  # км/ч — это единицы, а не дробь
         found = True
         wrap = lambda x: r"\text{%s}" % x if re.search(r"[А-Яа-я]", x) else x
-        return keep(r"\frac{%s}{%s}" % (wrap(a), wrap(b)))
+        return keep(r"\dfrac{%s}{%s}" % (wrap(a), wrap(b)))
     s = FRAC_RE.sub(frac, s)
 
     # степени: x^10 целиком, а не «x¹0»
@@ -123,6 +123,11 @@ def _escape_text(s):
     return html.escape(s, quote=False)
 
 
+def display_fractions(tex):
+    """Дроби в листах — в полный размер (\dfrac), чтобы их легко читали в 5–6 классе."""
+    return re.sub(r"\\[dt]?frac\b", lambda _: "\\dfrac", tex)
+
+
 def rich(value):
     """Текст задания -> HTML с формулами. Перевод строки -> <br>."""
     s = "" if value is None else str(value)
@@ -132,7 +137,7 @@ def rich(value):
 
 def _span(tex, display=False):
     cls = "kx kx-display" if display else "kx"
-    return '<span class="%s">%s</span>' % (cls, html.escape(tex.strip(), quote=False))
+    return '<span class="%s">%s</span>' % (cls, html.escape(display_fractions(tex.strip()), quote=False))
 
 
 def _rich_line(s):
