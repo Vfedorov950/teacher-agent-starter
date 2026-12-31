@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Рабочий лист A4 и отдельный ключ из JSON."""
 import argparse
+import json
 import base64
 import html
 import re
@@ -16,6 +17,7 @@ _SKILL_DIR = Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
 # Установленный навык содержит common.py; в исходной папке он общий.
 sys.path.insert(0, str(_SKILL_DIR if (_SKILL_DIR / "common.py").is_file() else _SKILL_DIR.parent))
+import mathfmt
 from common import (ROOT, allowed_topics, check_topics, read_json, read_ktp,
                     resolve_local, run, safe_name, validate_task, write_json)
 
@@ -23,7 +25,44 @@ E = lambda x: html.escape(str(x if x is not None else ""))
 
 
 def multiline(x):
-    return E(x).replace("\n", "<br>")
+    """Текст с формулами: дроби чертой, степени, корни (через KaTeX)."""
+    return mathfmt.rich(x)
+
+
+def class_label(cls):
+    c = str(cls).strip()
+    if "класс" in c.lower():
+        return c
+    if re.fullmatch(r"\d+\s*[-–]?\s*[А-Яа-яA-Za-z]?", c):
+        return c + " класс"
+    m = re.fullmatch(r"(\d+)\s*[-–]\s*(демо|demo)", c, flags=re.I)
+    if m:
+        return m.group(1) + " класс (" + m.group(2).lower() + ")"
+    return c
+
+
+def subject_line(spec):
+    subj = str(spec["subject"]).strip()
+    subj = subj[:1].upper() + subj[1:]
+    line = subj + ", " + class_label(spec["class"])
+    if spec.get("variant"):
+        line += " · Вариант " + str(spec["variant"])
+    return line
+
+
+def grid_svg():
+    """Клетка 5 мм явными линиями: SVG-паттерн headless-Chrome не печатает."""
+    lines = []
+    x = 0.0
+    while x <= 210.01:
+        lines.append(f'<line x1="{x:.1f}" y1="0" x2="{x:.1f}" y2="297"/>')
+        x += 5
+    y = 0.0
+    while y <= 297.01:
+        lines.append(f'<line x1="0" y1="{y:.1f}" x2="210" y2="{y:.1f}"/>')
+        y += 5
+    return ('<svg class="gridbg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 297" preserveAspectRatio="none">'
+            '<g stroke="#c9d3dc" stroke-width="0.18">' + "".join(lines) + "</g></svg>")
 
 
 def svg_caption(p):
@@ -63,19 +102,99 @@ def svg_caption(p):
     return ""
 
 
-def image_html(task, base):
-    if not task.get("image"):
+MATH_SUBJECTS = ("матем", "алгебр", "геометр", "вероятн")
+
+
+def is_math(spec):
+    subj = str(spec.get("subject", "")).lower()
+    return any(w in subj for w in MATH_SUBJECTS)
+
+
+def figure_file(fig, base):
+    """Поле figure: чертёж. TikZ-фигура из библиотеки учителя, если есть Tectonic;
+    иначе (или для kind) — чистый SVG из geometry.py без LaTeX и интернета."""
+    skill = _SKILL_DIR.parent / "geometry-figures"
+    if not (skill / "geometry.py").is_file():
+        skill = Path.home() / ".config" / "gigatool" / "skills" / "geometry-figures"
+    if str(skill) not in sys.path:
+        sys.path.insert(0, str(skill))
+    if not isinstance(fig, dict) or not (fig.get("kind") or fig.get("name")):
+        raise ValueError("figure: нужен объект с полем kind (например {\"kind\": \"triangle\", \"sides\": [5, 6, 7]}) "
+                         "или name — имя TikZ-фигуры (например {\"name\": \"triangle-median\"})")
+    folder = Path(base) / "_figures"
+    folder.mkdir(parents=True, exist_ok=True)
+    import hashlib
+    key = json.dumps(fig, ensure_ascii=False, sort_keys=True)
+    stem = folder / ("fig-" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:10])
+    if fig.get("name") and not fig.get("fallback_only"):
+        try:
+            import render_figure
+            if render_figure.find_tectonic():
+                res = render_figure.render(fig["name"], fig.get("params") or {}, str(stem), 0)
+                if res.get("svg") and Path(res["svg"]).is_file():
+                    return Path(res["svg"])
+                if res.get("png") and Path(res["png"]).is_file():
+                    return Path(res["png"])
+            else:
+                print("Tectonic не найден: чертёж собран запасным способом (SVG). "
+                      "Для TikZ агент может скачать Tectonic: render_figure.py fetch-tectonic.", file=sys.stderr)
+        except Exception as e:  # noqa: BLE001 — лист должен собраться и без TikZ
+            print(f"TikZ-чертёж не собрался ({e}); используется запасной SVG.", file=sys.stderr)
+        fig = dict(fig.get("fallback") or tikz_fallback(fig))
+    try:
+        import geometry
+    except ImportError:
+        raise ValueError("Не найден навык geometry-figures: уберите поле figure или укажите готовый SVG в image")
+    return geometry.draw_spec(fig, stem.with_suffix(".svg"))
+
+
+TIKZ_TO_SVG = {
+    "triangle": {"kind": "triangle"},
+    "triangle-median": {"kind": "triangle", "median": "C"},
+    "triangle-altitude": {"kind": "triangle", "altitude": "C"},
+    "triangle-bisector": {"kind": "triangle", "bisector": "C"},
+    "triangle-isosceles": {"kind": "triangle", "sides": [5, 5, 6], "ticks": {"AC": 1, "BC": 1}},
+    "right-triangle": {"kind": "right-triangle"},
+    "circle-terms": {"kind": "circle", "chord": [200, 250]},
+    "parallel-secant": {"kind": "parallel"},
+    "parallelogram": {"kind": "parallelogram", "diagonals": True},
+    "trapezoid": {"kind": "trapezoid", "midline": True, "height": True},
+    "midline": {"kind": "triangle", "midline": "AB"},
+}
+
+
+def tikz_fallback(fig):
+    name = fig.get("name")
+    if name not in TIKZ_TO_SVG:
+        raise ValueError(f"Для TikZ-фигуры «{name}» нужен Tectonic, запасного SVG нет. "
+                         "Агент может скачать Tectonic: python render_figure.py fetch-tectonic")
+    fb = dict(TIKZ_TO_SVG[name])
+    params = fig.get("params") or {}
+    if params.get("vertex") and "median" in fb or params.get("vertex") and ("altitude" in fb or "bisector" in fb):
+        for k in ("median", "altitude", "bisector"):
+            if k in fb:
+                fb[k] = params["vertex"]
+    return fb
+
+
+def image_html(task, base, field="image"):
+    if field == "image" and not task.get("image") and task.get("figure"):
+        p = figure_file(task["figure"], base)
+    elif not task.get(field):
         return ""
-    p = resolve_local(task["image"], base)
+    else:
+        p = resolve_local(task[field], base)
     if not p.is_file():
-        raise ValueError(f"Изображение не найдено: {task['image']}")
+        raise ValueError(f"Изображение не найдено: {task.get(field) or task.get('figure')}")
     types = {".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}
     mime = types.get(p.suffix.lower())
     if not mime:
         raise ValueError(f"Неподдерживаемый формат изображения: {p.suffix}")
     data = base64.b64encode(p.read_bytes()).decode("ascii")
-    alt = task.get("image_alt", "Иллюстрация к заданию")
+    alt = task.get("image_alt", "Чертёж к заданию" if task.get("figure") and not task.get("image") else "Иллюстрация к заданию")
     caption = task.get("caption", "")
+    if task.get("figure") and not task.get("image") and not caption:
+        caption = ""
     embedded = svg_caption(p)
     if embedded:
         current = str(caption or "").strip()
@@ -137,13 +256,14 @@ def validate(spec, ktp_override=None):
 
 def document(spec, key, base):
     primary = spec.get("large_print", False)
-    layout = spec.get("layout", "plain")
+    layout = spec.get("layout") or ("grid" if is_math(spec) else "plain")
     answer_css = {
         "plain": "border-bottom: 0.3mm solid #999; height: 8mm;",
         "lines": "border-bottom: 0.3mm solid #888; height: 8mm;",
-        "grid": "height: 5mm; background-image: linear-gradient(to right, #bbb 0.15mm, transparent 0.15mm), linear-gradient(to bottom, #bbb 0.15mm, transparent 0.15mm); background-size: 5mm 5mm;",
+        "grid": "height: 10mm;",
     }[layout]
-    variant = f" · Вариант {E(spec['variant'])}" if spec.get("variant") else ""
+    if key:
+        answer_css = "display: none;"
     demo = " <span class='demo'>(учебный пример)</span>" if spec.get("demo") else ""
     parts = []
     for i, t in enumerate(spec["tasks"], 1):
@@ -173,48 +293,66 @@ def document(spec, key, base):
                 b.append(f"<div>Критерии: {multiline(t['criteria'])}</div>")
             if t.get("key_image"):
                 b.append(image_html({"image": t["key_image"], "image_alt": t.get("image_alt", "Ответ"), "caption": t.get("caption", "")}, base))
+            elif t.get("key_figure"):
+                b.append(image_html({"figure": t["key_figure"]}, base))
         b.append("</section>")
         parts.append("".join(b))
 
     title = E(spec["title"])
     heading = "Ключ для учителя. " + title if key else title
-    student = "" if key else "<div class='student'>Имя: ______________________________ &nbsp;&nbsp; Дата: ____________</div>"
+    student = "" if key else ("<div class='student'><span>Имя: <i class='w-name'></i></span>"
+                              "<span>Класс: <i class='w-class'></i></span><span>Дата: <i class='w-date'></i></span></div>")
     intro = "" if key or not spec.get("instruction") else f"<p>{multiline(spec['instruction'])}</p>"
-    footer = "Для учителя — ученикам не выдавать" if key else E(spec["subject"]) + " · " + E(spec["class"])
+    footer = "Для учителя — ученикам не выдавать" if key else E(subject_line(spec))
+    grid = grid_svg() if layout == "grid" and not key else ""
     return f"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{heading} ({E(spec['class'])})</title>
 <style>
-@page {{ size: A4; margin: 14mm 13mm 15mm; }}
+/*FONTS*/
+@page {{ size: A4; margin: 12mm 13mm 13mm; }}
 * {{ box-sizing: border-box; }}
 html {{ background: #eee; }}
-body {{ margin: 0 auto; background: white; width: 210mm; padding: 14mm 13mm;
-font-family: "Times New Roman", "Liberation Serif", "DejaVu Serif", serif;
-font-size: {'16pt' if primary else '12pt'}; line-height: 1.3; color: #111; }}
-h1 {{ font-size: 1.5em; margin: 0 0 3mm; }}
-.meta {{ color: #333; margin-bottom: 3mm; }}
-.student {{ margin: 4mm 0; }}
-section {{ margin: 0 0 5mm; break-inside: avoid; }}
+body {{ margin: 0 auto; background: white; width: 210mm; min-height: 297mm; padding: 12mm 13mm 13mm;
+font-family: "PT Sans", "Segoe UI", "Noto Sans", Arial, "Liberation Sans", sans-serif;
+font-size: {'16pt' if primary else '12pt'}; line-height: 1.35; color: #111;
+-webkit-print-color-adjust: exact; print-color-adjust: exact; position: relative; }}
+.gridbg {{ position: fixed; top: -12mm; left: -13mm; width: 210mm; height: 297mm; z-index: 0; }}
+body > *:not(.gridbg) {{ position: relative; z-index: 1; }}
+h1 {{ font-size: 1.45em; margin: 0 0 1.5mm; line-height: 1.2; }}
+.meta {{ color: #333; margin-bottom: 2mm; }}
+.student {{ display: flex; align-items: flex-end; gap: 8mm; margin: 2mm 0 4mm; padding-bottom: 1.5mm; border-bottom: 0.5mm solid #8d8d8d; }}
+.student span {{ display: inline-flex; align-items: flex-end; white-space: nowrap; }}
+.student i {{ display: inline-block; border-bottom: 0.3mm solid #444; height: 4.5mm; margin-left: 1.5mm; }}
+.w-name {{ width: 70mm; }} .w-class {{ width: 18mm; }} .w-date {{ width: 28mm; }}
+section {{ margin: 0 0 4mm; break-inside: avoid; }}
+.q {{ line-height: 1.6; }}
 .answer-line {{ {answer_css} }}
-figure {{ margin: 3mm 0; text-align: center; }}
+.blank {{ display: inline-block; width: 7mm; border-bottom: 0.3mm solid #333; margin: 0 0.6mm; }}
+.katex {{ font-size: 1.12em; }}
+.kx-display {{ display: block; text-align: center; margin: 1mm 0; }}
+figure {{ margin: 2mm 0; text-align: center; }}
+figure img {{ background: white; padding: 1mm 2mm; }}
 img {{ max-width: 100%; max-height: 105mm; object-fit: contain; }}
 figcaption {{ font-size: 8.5pt; color: #333; }}
-table {{ width: 100%; border-collapse: collapse; margin: 2mm 0; }}
+table {{ width: 100%; border-collapse: collapse; margin: 2mm 0; background: white; }}
 th, td {{ border: 0.3mm solid #444; padding: 1.5mm 2mm; text-align: left; vertical-align: top; }}
 .opts {{ list-style: none; padding: 0; margin: 1mm 0 2mm 5mm; }}
-.hint {{ font-style: italic; margin-top: 1mm; }}
+.hint {{ font-style: italic; margin-top: 1mm; color: #444; }}
 blockquote {{ margin: 2mm 0 2mm 4mm; padding-left: 3mm; border-left: 0.5mm solid #777; }}
 .demo {{ font-size: .7em; font-weight: normal; }}
-footer {{ border-top: .2mm solid #aaa; padding-top: 2mm; font-size: 9pt; }}
-@media print {{ html {{ background: white; }} body {{ width: auto; padding: 0; }} }}
+footer {{ border-top: .2mm solid #aaa; padding-top: 2mm; font-size: 9pt; margin-top: 4mm; }}
+@media print {{ html {{ background: white; }} body {{ width: auto; min-height: 0; padding: 0; }}
+  .gridbg {{ top: 0; left: 0; }} }}
 @media screen and (max-width: 800px) {{ body {{ width: 100%; }} }}
 </style></head><body>
-<h1>{heading}{demo}</h1>
-<div class="meta">{E(spec['subject'])} · {E(spec['class'])}{variant}</div>
+{grid}<h1>{heading}{demo}</h1>
+<div class="meta">{E(subject_line(spec))}</div>
 {student}{intro}
 {''.join(parts)}
 <footer>{footer}</footer>
+<!--SCRIPTS-->
 </body></html>
 """
 
@@ -245,19 +383,43 @@ def browser():
 def to_pdf(exe, source, target):
     if not exe:
         return False
-    with tempfile.TemporaryDirectory() as profile:
-        cmd = [exe, "--headless=new", "--disable-gpu", "--no-first-run",
-               "--no-pdf-header-footer", "--print-to-pdf-no-header",
-               f"--user-data-dir={profile}", f"--print-to-pdf={target}",
-               source.resolve().as_uri()]
-        if hasattr(os, "geteuid") and os.geteuid() == 0:
-            cmd.insert(1, "--no-sandbox")
+    cmd = [exe, "--headless=new", "--disable-gpu", "--no-first-run",
+           "--no-pdf-header-footer", "--print-to-pdf-no-header",
+           "--virtual-time-budget=15000",
+           f"--print-to-pdf={target}",
+           source.resolve().as_uri()]
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        cmd.insert(1, "--no-sandbox")
+    # Некоторые сборки Chrome записывают PDF, но не завершаются сами.
+    # Ждём готовый файл и закрываем браузер, если он завис.
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        print("Браузер не смог создать PDF автоматически.", file=sys.stderr)
+        return False
+    import time
+    deadline = time.time() + 90
+    last_size, stable = -1, 0
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            break
+        size = target.stat().st_size if target.exists() else -1
+        if size > 0 and size == last_size:
+            stable += 1
+            if stable >= 4:
+                break
+        else:
+            stable = 0
+        last_size = size
+        time.sleep(0.5)
+    if proc.poll() is None:
+        proc.terminate()
         try:
-            r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
-        except (OSError, subprocess.TimeoutExpired):
-            print("Браузер не смог создать PDF автоматически.", file=sys.stderr)
-            return False
-    if r.returncode != 0 or not target.exists() or target.stat().st_size == 0:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+    if not target.exists() or target.stat().st_size == 0:
         print("PDF не создан: браузер завершился с ошибкой.", file=sys.stderr)
         return False
     return True
@@ -333,8 +495,12 @@ def main():
             saved["ktp"] = str(resolved)
 
     folder.mkdir(parents=True, exist_ok=True)
+    sheet, pre1 = mathfmt.finish(sheet)
+    key, pre2 = mathfmt.finish(key)
     files[0].write_text(sheet, encoding="utf-8")
     files[1].write_text(key, encoding="utf-8")
+    if 'class="kx' in sheet + key:
+        print("Формулы: " + ("собраны заранее (Node.js)" if pre1 and pre2 else "соберутся в Chrome/Edge при печати PDF; для WeasyPrint нужен Node.js"))
     if spec_out.resolve() != path:
         write_json(spec_out, saved)
     for f in files + [spec_out]:

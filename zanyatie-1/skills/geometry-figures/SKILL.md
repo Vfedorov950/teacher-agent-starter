@@ -1,43 +1,63 @@
 ---
 name: geometry-figures
-description: Геометрические чертежи и графики функций в SVG для печати.
+description: Геометрические чертежи и графики функций в SVG/PNG для рабочих листов. TikZ через Tectonic и запасные чертежи без LaTeX.
 ---
 
 # Геометрические чертежи
 
 ## Где запускать
 
-`<SKILL_DIR>` — полный путь к папке, в которой лежит этот `SKILL.md`. Подставьте его перед запуском команд. Файлы навыка расположены рядом с `SKILL.md` или во вложенных папках.
+`<SKILL_DIR>` — папка этого `SKILL.md`. Запускайте команды из корня проекта учителя, результаты сохраняйте в `output/Тех/`. В Windows вместо `python3` может понадобиться `py` или `python`. Учителя в терминал не отправляйте: всё делайте сами.
 
-- macOS, Linux: `$HOME/.config/gigatool/skills/geometry-figures`
-- Windows, PowerShell: `$env:USERPROFILE\.config\gigatool\skills\geometry-figures`
-- Windows, командная строка: `%USERPROFILE%\.config\gigatool\skills\geometry-figures`
-- Без установки, из папки `zanyatie-1`: `skills/geometry-figures`
+Есть два способа. Оба дают SVG, который вставляется в поле `image` рабочего листа. Ещё проще указать чертёж прямо в задании листа полем `figure` (см. `worksheet-maker`).
 
-Запускайте команды из корня открытого проекта (папки учителя). Пути `agent/`, `output/`, `knowledge/`, `examples/` и `subjects/` считаются от корня проекта. Результаты сохраняйте только в проект. В Windows вместо `python3` может понадобиться `py` или `python`. Пути с пробелами берите в двойные кавычки.
+## 1. Библиотека TikZ (как у автора курса)
 
+`render_figure.py` — библиотека чертежей учителя: треугольники с медианой, высотой, биссектрисой, окружность, параллельные и секущая, параллелограмм, трапеция, вписанный угол, подобные треугольники (`sim-*`) и другие.
 
 ```bash
-python3 "<SKILL_DIR>/geometry.py" triangle --sides 3 4 5 --out output/Тех/tmp/triangle.svg
-python3 "<SKILL_DIR>/geometry.py" triangle --sides 5 6 7 --median C --hide-sides --out output/Тех/tmp/median.svg
-python3 "<SKILL_DIR>/geometry.py" rectangle --width 6 --height 3 --diagonal --out output/Тех/tmp/rectangle.svg
-python3 "<SKILL_DIR>/geometry.py" circle --radius 4 --out output/Тех/tmp/circle.svg
-python3 "<SKILL_DIR>/geometry.py" plot --a 0.5 --b 0 --c -2 --range 5 --grid --out output/Тех/tmp/plot.svg
+python3 "<SKILL_DIR>/render_figure.py" --list
+python3 "<SKILL_DIR>/render_figure.py" triangle-median --params "{\"vertex\": \"B\"}" --svg output/Тех/median.svg --png output/Тех/median.png
+python3 "<SKILL_DIR>/render_figure.py" where
 ```
 
-- `triangle --sides AB BC CA`: треугольник ABC. `--median A|B|C` проводит медиану, `--hide-sides` скрывает длины сторон.
-- `rectangle`: прямоугольник ABCD; `--diagonal` добавляет диагональ.
-- `circle`: окружность с радиусом; `--diameter` показывает диаметр и его длину.
-- `plot`: график y = ax² + bx + c. По умолчанию a = 0, b = 1, c = 0, то есть y = x.
-- `--grid` добавляет вспомогательную сетку. На чертеже сетка не гарантирует точный размер 5 мм при печати.
+Для сборки нужен **Tectonic** — один исполняемый файл, права администратора не нужны. Если его нет:
 
-Вставьте готовый SVG в поле `image` рабочего листа.
+```bash
+python3 "<SKILL_DIR>/render_figure.py" fetch-tectonic
+```
+
+Он скачается в `Тех/tectonic` проекта (Windows, macOS или Linux). При **первой** сборке Tectonic скачивает нужные пакеты TeX из интернета в свой кэш; дальше работает без сети. Если интернета нет, используйте способ 2.
+
+SVG из PDF делает `dvisvgm`, если он есть, иначе `pdftocairo`, иначе PyMuPDF. PNG делает PyMuPDF.
+
+Если учитель прямо просит TikZ или свой код TikZ, сохраните его в `.tex` (класс `standalone`, пакет `tikz`) и соберите тем же Tectonic: `tectonic fig.tex`, затем переведите PDF в SVG, как выше.
+
+## 2. Без LaTeX и без интернета
+
+`geometry.py` рисует SVG сам.
+
+```bash
+python3 "<SKILL_DIR>/geometry.py" triangle --sides 3 4 5 --out output/Тех/triangle.svg
+python3 "<SKILL_DIR>/geometry.py" triangle --sides 5 6 7 --median C --hide-sides --out output/Тех/median.svg
+python3 "<SKILL_DIR>/geometry.py" rectangle --width 6 --height 3 --diagonal --out output/Тех/rectangle.svg
+python3 "<SKILL_DIR>/geometry.py" circle --radius 4 --diameter --out output/Тех/circle.svg
+python3 "<SKILL_DIR>/geometry.py" plot --a 0.5 --b 0 --c -2 --range 5 --grid --out output/Тех/plot.svg
+python3 "<SKILL_DIR>/geometry.py" figure --spec "{\"kind\": \"triangle\", \"sides\": [5, 5, 6], \"ticks\": {\"AC\": 1, \"BC\": 1}, \"angles\": {\"A\": \"70°\"}}" --out output/Тех/isosceles.svg --png
+```
+
+Описания для `figure --spec` и для поля `figure` листа:
+- `triangle`: `sides` [AB, BC, CA] или `vertices` {"A": [x, y], ...} в клетках; `median`, `altitude`, `bisector` — вершина; `midline` — сторона основания, например `"AB"`; `ticks` {"AC": 1} — отметки равных сторон; `right_angle` — вершина; `angles` {"A": "40°"}; `side_labels`; `hide_sides`.
+- `right-triangle` — прямоугольный треугольник с прямым углом A.
+- `circle`: `radius`, `chord`, `diameter`, `tangent`, `center`.
+- `angle`: `degrees`, `label`, `ray2_degrees` — луч внутри угла (биссектриса).
+- `parallel` — две параллельные прямые и секущая, `mark` {"3": "", "6": ""}.
+- `parallelogram`, `trapezoid`: `diagonals`, `midline`, `height`.
+
+Если в листе указана TikZ-фигура `name`, а Tectonic нет, лист всё равно соберётся: для основных фигур есть запасной SVG. Для `sim-*` запасного варианта нет.
 
 ## Проверка чертежа
-- Обозначения совпадают с условием.
-- Пропорции соответствуют заданным величинам.
-- Подписи не пересекаются с линиями.
-- Чертёж не раскрывает ответ, который ученик должен найти.
-- На рисунке нет лишних элементов. Если нужна другая фигура, агент может создать отдельный SVG или расширить скрипт с согласия учителя.
-
-При разборе фотографии чертежа сначала отделите данные условия от предположений по виду рисунка. Фото ученической работы предварительно обезличьте.
+- Откройте SVG или PNG и посмотрите: обозначения совпадают с условием, отметки равных сторон, прямого угла и подписи на месте, ничего не наезжает.
+- Пропорции соответствуют данным. Чертёж не раскрывает ответ.
+- Чертёж понятен при чёрно-белой печати.
+- Фото ученической работы перед разбором обезличьте.
