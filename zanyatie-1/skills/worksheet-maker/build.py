@@ -19,6 +19,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(_SKILL_DIR if (_SKILL_DIR / "common.py").is_file() else _SKILL_DIR.parent))
 import mathfmt
 import cherry_html
+import figures
 import cherry_adapter
 from common import (ROOT, allowed_topics, check_topics, read_json, read_ktp,
                     resolve_local, run, safe_name, validate_task, write_json)
@@ -376,12 +377,14 @@ footer {{ border-top: .2mm solid #aaa; padding-top: 2mm; font-size: 9pt; margin-
 
 
 
-def cherry_documents(spec, base):
+def cherry_documents(spec, base, check_labels=True):
     """Лист и ключ движком Cherry Studio (HTML/CSS, шрифт Tinos)."""
     import tempfile
     cs = cherry_adapter.to_cherry(spec, base, resolve_local, subject_line, is_math)
     tmp = Path(tempfile.mkdtemp(prefix="sheet-"))
     cherry_html.build_html(cs, str(tmp / "sheet.html"))
+    if check_labels:
+        figures.check_figure_labels(cs, (tmp / "sheet.html").read_text(encoding="utf-8"))
     cherry_html.build_key_html(cs, str(tmp / "key.html"))
     return (tmp / "sheet.html").read_text(encoding="utf-8"), (tmp / "key.html").read_text(encoding="utf-8")
 
@@ -483,7 +486,7 @@ def main():
     path = Path(a.spec).resolve()
     spec = read_json(path)
     validate(spec, a.ktp)
-    sheet, key = cherry_documents(spec, path.parent)
+    sheet, key = cherry_documents(spec, path.parent, check_labels=a.check)
     if a.check:
         n = len(spec["tasks"]) if spec.get("tasks") else sum(len(x.get("items", []) or x.get("figures", []) or []) for x in spec.get("sections", []))
         print(f"Проверка пройдена: заданий {n}. Содержание и открытые ответы проверьте отдельно.")

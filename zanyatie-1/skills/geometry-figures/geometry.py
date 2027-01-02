@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Геометрические чертежи и графики функций в SVG."""
 import argparse
+import html
 import math
+import re
 import sys
 from html import escape
 from pathlib import Path
@@ -247,8 +249,21 @@ class Fig:
 
     def label(self, p, s, size=19):
         s = str(s)
+        raw = s
+        if len(s) >= 2 and s.startswith("$") and s.endswith("$"):
+            s = s[1:-1]
         w = 0.58 * size * len(s)
-        self.body.append(f'<text x="{p[0]:.1f}" y="{p[1] + size * 0.35:.1f}" text-anchor="middle" font-size="{size}">{escape(s)}</text>')
+        m = re.fullmatch(r"([A-Za-z])_(?:\{([A-Za-z0-9]+)\}|([A-Za-z0-9]+))", s)
+        content = escape(s)
+        extra = ""
+        if m:
+            content = (escape(m.group(1)) + '<tspan baseline-shift="sub" font-size="70%">'
+                       + escape(m.group(2) or m.group(3)) + "</tspan>")
+            extra = ' data-label="%s"' % escape(raw, quote=True)
+        elif raw != s:
+            extra = ' data-label="%s"' % escape(s, quote=True)
+        style = "" if re.fullmatch(r"[A-Za-z](?:_(?:\{[A-Za-z0-9]+\}|[A-Za-z0-9]+))?'*", s) else ' font-style="normal"'
+        self.body.append(f'<text x="{p[0]:.1f}" y="{p[1] + size * 0.35:.1f}" text-anchor="middle" font-size="{size}"{style}{extra}>{content}</text>')
         self.track((p[0] - w / 2, p[1] - size * 0.6), (p[0] + w / 2, p[1] + size * 0.6))
 
     def ticks(self, a, b, n=1):
@@ -291,7 +306,7 @@ class Fig:
         return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{wmm:.1f}mm" height="{hmm:.1f}mm" '
                 f'viewBox="{x0:.1f} {y0:.1f} {w:.1f} {h:.1f}">'
                 ''
-                '<g font-family="Times New Roman, Liberation Serif, PT Serif, serif" font-style="italic" fill="#111">'
+                '<g font-family="Tinos, Times New Roman, Liberation Serif, PT Serif, serif" font-style="italic" fill="#111">'
                 + "".join(self.body) + "</g></svg>\n")
 
 
@@ -395,6 +410,11 @@ def fig_triangle(spec):
         f.line(m1, m2)
         f.dot(m1)
         f.dot(m2)
+        for j, nm in enumerate(spec.get("midpoint_labels", []) or []):
+            if j < 2:
+                point = (m1, m2)[j]
+                d = _n(_sub(point, center))
+                f.label(_add(point, _mul(d, 17)), nm, size=19)
     if not spec.get("hide_sides", True) and spec.get("sides"):
         ab, bc, ca = [float(x) for x in spec["sides"]]
         for side, val in (("AB", ab), ("BC", bc), ("CA", ca)):
@@ -434,8 +454,9 @@ def fig_circle(spec):
         f.line(a, b)
         f.dot(a)
         f.dot(b)
-        f.label(_add(a, _mul(_n(_sub(a, o)), 16)), "M", size=19)
-        f.label(_add(b, _mul(_n(_sub(b, o)), 16)), "N", size=19)
+        dl = spec.get("diameter_labels", ["M", "N"])
+        f.label(_add(a, _mul(_n(_sub(a, o)), 16)), dl[0], size=19)
+        f.label(_add(b, _mul(_n(_sub(b, o)), 16)), dl[1], size=19)
     if spec.get("chord"):
         a1, a2 = (float(x) for x in (spec["chord"] if isinstance(spec["chord"], list) else [200, 255]))
         a, b = on(a1), on(a2)
@@ -443,8 +464,8 @@ def fig_circle(spec):
         f.dot(a)
         f.dot(b)
         cl = spec.get("chord_labels", ["C", "D"])
-        f.label(_add(a, _mul(_n(_sub(a, o)), 16)), cl[0], size=19)
-        f.label(_add(b, _mul(_n(_sub(b, o)), 16)), cl[1], size=19)
+        f.label(_add(a, _mul(_n(_sub(a, o)), 21)), cl[0], size=19)
+        f.label(_add(b, _mul(_n(_sub(b, o)), 21)), cl[1], size=19)
     if spec.get("tangent"):
         p = on(float(spec.get("tangent_angle", 90)))
         d = _n((-p[1], p[0]))
@@ -499,8 +520,9 @@ def fig_parallel(spec):
     f.line(_sub(p_bot, _mul(d, ext)), _add(p_top, _mul(d, ext)))
     for y, x in ((-h / 2, w / 2 - 1.2 * CELL), (h / 2, w / 2 - 1.2 * CELL)):
         f.body.append(f'<path d="M{x - 4:.1f} {y - 5:.1f} L{x + 3:.1f} {y:.1f} L{x - 4:.1f} {y + 5:.1f}" fill="none" stroke="#111" stroke-width="1.3"/>')
-    f.label((w / 2 + 10, -h / 2 + 4), "a", size=18)
-    f.label((w / 2 + 10, h / 2 + 4), "b", size=18)
+    names = spec.get("names", ["a", "b"])
+    f.label((w / 2 + 10, -h / 2 + 4), names[0], size=18)
+    f.label((w / 2 + 10, h / 2 + 4), names[1], size=18)
     f.label(_add(p_top, _mul(d, ext + 10)), "c", size=18)
     marks = spec.get("mark") or {}
     # углы: 1-4 у верхней прямой (1 правый верхний, далее против часовой), 5-8 у нижней
@@ -569,10 +591,36 @@ def draw_spec(spec, out):
     if kind not in FIG_KINDS:
         raise ValueError(f"Неизвестный чертёж «{kind}». Доступно: " + ", ".join(sorted(FIG_KINDS)))
     spec = dict(spec)
+    labels = spec.get("labels")
+    if isinstance(labels, (list, tuple)) and kind in ("triangle", "right-triangle", "parallelogram", "trapezoid"):
+        spec["labels"] = dict(zip("ABCD", labels))
+    if kind == "circle" and isinstance(spec.get("center"), str):
+        spec.setdefault("center_label", spec["center"])
     if kind == "right-triangle" and not spec.get("right_angle"):
         spec.setdefault("vertices", {"A": [0, 0], "B": [6, 0], "C": [0, 4.5]})
         spec["right_angle"] = "A"
-    svg = FIG_KINDS[kind](spec).svg()
+    fig = FIG_KINDS[kind](spec)
+    rename = dict(spec.get("rename") or {})
+    if kind == "circle" and isinstance(labels, dict):
+        rename.update(labels)
+    if rename:
+        import xml.etree.ElementTree as ET
+        for i, el in enumerate(fig.body):
+            if not el.startswith("<text "):
+                continue
+            node = ET.fromstring(el)
+            old = node.get("data-label")
+            if old is None:
+                old = "".join(node.itertext())
+            if old not in rename:
+                continue
+            size = float(node.get("font-size"))
+            x = float(node.get("x"))
+            y = float(node.get("y")) - size * 0.35
+            temp = Fig()
+            temp.label((x, y), rename[old], size=size)
+            fig.body[i] = temp.body[0]
+    svg = fig.svg()
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(svg, encoding="utf-8")

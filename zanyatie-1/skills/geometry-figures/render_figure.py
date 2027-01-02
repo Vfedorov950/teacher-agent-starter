@@ -28,6 +28,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -50,7 +51,7 @@ TIKZSET = r"""\tikzset{
   fig/.style={draw=black, line width=0.9pt, line cap=round, line join=round},
   thinfig/.style={draw=black, line width=0.55pt, line cap=round, line join=round},
   dashfig/.style={draw=black, line width=0.55pt, dash pattern=on 2.4pt off 2pt},
-  lbl/.style={font=\fontsize{9.5}{11}\selectfont, inner sep=1.1pt, draw=none},
+  lbl/.style={font=\fontsize{12}{14}\selectfont, inner sep=1.1pt, draw=none},
   lblb/.style={font=\fontsize{12.5}{14.5}\selectfont, inner sep=1.0pt, draw=none},
   dot/.style={fill=black, draw=none, circle, inner sep=0.95pt},
   arr/.style={draw=black, line width=0.7pt, -{Stealth[length=2.4mm,width=1.7mm]}},
@@ -114,7 +115,11 @@ def dots(pts):
 def label(p, text, style="lbl", anchor=None, shift=(0.0, 0.0)):
     q = v_add(p, shift)
     opts = style + (", anchor=%s" % anchor if anchor else "")
-    if ("_" in text or "^" in text) and not text.startswith("$"):
+    text = str(text)
+    if not text.startswith("$") and (
+        re.fullmatch(r"[A-Za-z](?:_(?:\{[A-Za-z0-9]+\}|[A-Za-z0-9]+))?'*", text)
+        or "_" in text or "^" in text
+    ):
         text = "$%s$" % text
     return r"\node[%s] at %s {%s};" % (opts, fmt(q), text)
 
@@ -231,7 +236,21 @@ def _tri(params):
     pts = params.get("vertices") or [(0, 0), (9, 0), (3.6, 6.2)]
     pts = [tuple(p) for p in pts]
     names = params.get("labels", ["A", "B", "C"])
+    if isinstance(names, dict):
+        names = [names.get(k, k) for k in "ABC"]
     return pts, names
+
+
+def _tri_vertex(p, default="C"):
+    _, names = _tri(p)
+    if "vertex" not in p:
+        return "ABC".index(default)
+    v = p["vertex"]
+    if v in names:
+        return list(names).index(v)
+    if v in ("A", "B", "C"):
+        return "ABC".index(v)
+    raise ValueError("Вершины %r нет в треугольнике: %s" % (v, ", ".join(map(str, names))))
 
 
 # ---------------------------------------------------------------- 7 класс
@@ -252,7 +271,7 @@ def f_triangle(p):
 @figure("triangle-median", "Треугольник и медиана; params: vertex — из какой вершины, show: false — без медианы", "7")
 def f_median(p):
     pts, nm = _tri(p)
-    k = {"A": 0, "B": 1, "C": 2}.get(p.get("vertex", "C"), 2)
+    k = _tri_vertex(p)
     a, b = [i for i in range(3) if i != k]
     m = v_mid(pts[a], pts[b])
     body = poly(pts, close=True)
@@ -269,7 +288,7 @@ def f_median(p):
 @figure("triangle-altitude", "Треугольник и высота с прямым углом; params: vertex, show: false — без высоты", "7")
 def f_altitude(p):
     pts, nm = _tri(p)
-    k = {"A": 0, "B": 1, "C": 2}.get(p.get("vertex", "C"), 2)
+    k = _tri_vertex(p)
     a, b = [i for i in range(3) if i != k]
     base_p, base_q, apex = pts[a], pts[b], pts[k]
     d = v_norm(v_sub(base_q, base_p))
@@ -288,7 +307,7 @@ def f_altitude(p):
 @figure("triangle-bisector", "Треугольник и биссектриса с отметками равных углов; params: vertex, show", "7")
 def f_bisector(p):
     pts, nm = _tri(p)
-    k = {"A": 0, "B": 1, "C": 2}.get(p.get("vertex", "C"), 2)
+    k = _tri_vertex(p)
     a, b = [i for i in range(3) if i != k]
     apex = pts[k]
     body = poly(pts, close=True)
@@ -529,22 +548,24 @@ def f_circle_terms(p):
     if p.get("radius", True):
         d = on_circle(o, r, 28)
         body += line(o, d)
-        body += label(v_mul(d, 0.6), "R", shift=(0.55, 0.55), anchor="south west")
+        body += label(v_mul(d, 0.5), p.get("radius_label", "R"), shift=(-0.35, 0.65), anchor="south")
     if p.get("chord", True):
         c1 = on_circle(o, r, 162)
         c2 = on_circle(o, r, 228)
         body += line(c1, c2)
         body += dots([c1, c2])
-        body += outward_label(o, c1, "A")
-        body += outward_label(o, c2, "B")
+        cl = p.get("chord_labels", ["A", "B"])
+        body += outward_label(o, c1, cl[0])
+        body += outward_label(o, c2, cl[1])
     if p.get("diameter", True):
         d1 = on_circle(o, r, 105)
         d2 = on_circle(o, r, 285)
         body += line(d1, d2, "dashfig")
         body += dots([d1, d2])
-        body += outward_label(o, d1, "M")
-        body += outward_label(o, d2, "N")
-    body += label(o, "O", shift=(0.35, -1.1), anchor="north west")
+        dl = p.get("diameter_labels", ["M", "N"])
+        body += outward_label(o, d1, dl[0])
+        body += outward_label(o, d2, dl[1])
+    body += label(o, p.get("center_label", "O"), shift=(0.35, -1.1), anchor="north west")
     return body
 
 
@@ -876,10 +897,75 @@ def f_bisector_step(p):
 EXTRA_SET = r"""\tikzset{gridline/.style={draw=black!55, line width=0.28pt}}"""
 
 
+NODE_RE = re.compile(r"\\node\[[^\]]*\] at .*? \{(.*?)\};")
+
+
+def clean_label(text):
+    text = str(text).strip()
+    if len(text) >= 2 and text.startswith("$") and text.endswith("$"):
+        text = text[1:-1]
+    return text
+
+
+def tikz_labels(body):
+    return [clean_label(m.group(1)) for m in NODE_RE.finditer(body)]
+
+
+NATIVE_LABELS = {
+    "triangle": "ABC", "triangle-median": "ABC", "triangle-altitude": "ABC",
+    "triangle-bisector": "ABC", "triangle-isosceles": "ABC",
+    "right-triangle": "ABC", "midline": "ABC",
+    "parallelogram": "ABCD", "trapezoid": "ABCD",
+    "segment-midpoint": "AB", "angle-given": "ABO",
+}
+
+
+def relabel_body(body, mapping):
+    mapping = {clean_label(k): v for k, v in mapping.items()}
+    def replace_node(m):
+        old = clean_label(m.group(1))
+        if old not in mapping:
+            return m.group(0)
+        generated = label((0, 0), str(mapping[old]))
+        inner = NODE_RE.search(generated).group(1)
+        a = m.start(1) - m.start(0)
+        b = m.end(1) - m.start(0)
+        return m.group(0)[:a] + inner + m.group(0)[b:]
+    return NODE_RE.sub(replace_node, body)
+
+
 def tikz_source(name, params, unit_mm=CELL_MM):
     if name not in FIGURES:
         raise SystemExit("Нет такой фигуры: %s\nЕсть: %s" % (name, ", ".join(sorted(FIGURES))))
-    body = FIGURES[name]["fn"](params or {})
+    params = dict(params or {})
+    # Общее переименование: {"rename": {"O": "S", "A": "K"}}
+    rename = dict(params.get("rename") or {})
+    generic = None
+    if name in NATIVE_LABELS:
+        if isinstance(params.get("labels"), dict):
+            given = params["labels"]
+            params["labels"] = [given.get(k, k) for k in NATIVE_LABELS[name]]
+    elif name not in ("sketch", "perpendicular") and isinstance(params.get("labels"), (dict, list)):
+        generic = params.pop("labels")
+    if name == "circle-terms" and isinstance(params.get("center"), str):
+        params.setdefault("center_label", params["center"])
+    body = FIGURES[name]["fn"](params)
+    if generic is not None:
+        if isinstance(generic, dict):
+            mapping = generic
+        elif name == "circle-terms":
+            if len(generic) > 3:
+                raise ValueError("circle-terms: labels — [конец хорды, конец хорды, центр] или объект")
+            mapping = dict(zip(("A", "B", "O"), generic))
+        else:
+            defaults = []
+            for text in tikz_labels(body):
+                if re.fullmatch(r"[A-Z](?:_(?:\{[^}]+\}|[A-Za-z0-9]+))?'*", text) and text not in defaults:
+                    defaults.append(text)
+            mapping = dict(zip(defaults, generic))
+        body = relabel_body(body, mapping)
+    if rename:
+        body = relabel_body(body, rename)
     src = PREAMBLE + EXTRA_SET + "\n" + pic(body, unit_mm) + "\n\\end{document}\n"
     return src.replace("@@FONT@@", main_font())
 

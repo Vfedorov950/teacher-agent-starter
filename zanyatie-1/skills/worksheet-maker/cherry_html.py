@@ -364,6 +364,7 @@ def section_html(sec, num, start_number):
             span = ";grid-column:span %d" % cols if (isinstance(it, dict) and it.get("full")) else ""
             h.append('<div class="item" style="%s">' % span.lstrip(";"))
             h.append(head_html(it, start_number))
+            figure_index = figures.next_drawing_index()
             try:
                 info = figures.asset(it, cell_mm)
                 hm = float(it.get("draw_h_mm", h_mm)) if isinstance(it, dict) else h_mm
@@ -375,7 +376,7 @@ def section_html(sec, num, start_number):
                 sys.stderr.write("  !!! чертёж %r: %s\n" % (figures.figure_of(it)[0], e))
                 svg = ""
             if svg:
-                h.append('<div class="fig">%s</div>' % svg)
+                h.append('<div class="fig" data-figure="%s">%s</div>' % (figure_index, svg))
             w = float(it.get("work_mm", sec.get("work_mm", 0)) or 0) if isinstance(it, dict) else 0.0
             if w > 0:
                 h.append('<div class="work" style="min-height:%.0fmm"></div>' % w)
@@ -545,6 +546,7 @@ def build_html(spec, path):
     num = int(spec.get("start_number", 1) or 1)
     body = []
     total = 0
+    figures.DRAWING_INDEX = 0
     for sec in sections:
         html, num = section_html(sec, len(body) + 1, num)
         body.append(html)

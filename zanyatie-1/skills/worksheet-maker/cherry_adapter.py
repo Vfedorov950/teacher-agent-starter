@@ -29,7 +29,8 @@ def _item_from_task(t, base, resolve_local):
             it["params"] = fig.get("params") or {}
         elif fig.get("kind"):
             it["figure"] = fig["kind"]
-            it["params"] = dict(fig)
+            # Описание с kind задаёт чертёж в формате geometry.py.
+            it["params"] = {"_svg_spec": copy.deepcopy(fig)}
     elif isinstance(fig, str):
         it["figure"] = fig
         it["params"] = t.get("params") or {}

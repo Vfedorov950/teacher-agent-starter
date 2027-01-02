@@ -21,6 +21,8 @@ python3 "<SKILL_DIR>/render_figure.py" triangle-median --params "{\"vertex\": \"
 python3 "<SKILL_DIR>/render_figure.py" where
 ```
 
+Вершины треугольников и четырёхугольников задаются в params.labels, например ["K", "L", "M"]. У circle-terms центр — center_label (по умолчанию O), хорда — chord_labels (A, B), диаметр — diameter_labels (M, N). Любую подпись можно заменить через rename, например {"rename": {"O": "S"}}. Запасной SVG использует те же параметры.
+
 Для сборки нужен **Tectonic** — один исполняемый файл, права администратора не нужны. Если его нет:
 
 ```bash
