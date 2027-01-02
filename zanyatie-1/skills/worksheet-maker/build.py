@@ -18,6 +18,8 @@ sys.dont_write_bytecode = True
 # Установленный навык содержит common.py; в исходной папке он общий.
 sys.path.insert(0, str(_SKILL_DIR if (_SKILL_DIR / "common.py").is_file() else _SKILL_DIR.parent))
 import mathfmt
+import cherry_html
+import cherry_adapter
 from common import (ROOT, allowed_topics, check_topics, read_json, read_ktp,
                     resolve_local, run, safe_name, validate_task, write_json)
 
@@ -239,11 +241,17 @@ def table_html(t):
 def validate(spec, ktp_override=None):
     if not isinstance(spec, dict):
         raise ValueError("Описание листа должно быть объектом JSON")
-    for k in ("title", "subject", "class", "tasks", "ktp"):
-        if not spec.get(k):
+    sections_mode = isinstance(spec.get("sections"), list)
+    need = ("subject", "class") if sections_mode else ("title", "subject", "class", "tasks")
+    for k in need:
+        if not spec.get(k) and not (k == "title" and sections_mode):
             raise ValueError(f"В описании листа нет поля {k}")
-    if not isinstance(spec["tasks"], list):
+    if sections_mode and "title" not in spec:
+        spec["title"] = "Рабочий лист"
+    if not sections_mode and not isinstance(spec["tasks"], list):
         raise ValueError("tasks должен быть списком")
+    if sections_mode and not spec.get("ktp"):
+        return
     if spec.get("layout", "plain") not in ("plain", "grid", "lines"):
         raise ValueError("layout: допустимо plain, grid или lines")
     ktp = Path(ktp_override).resolve() if ktp_override else resolve_local(spec["ktp"])
@@ -253,7 +261,7 @@ def validate(spec, ktp_override=None):
         raise ValueError("current должен быть списком id тем")
     allowed = allowed_topics(rows, spec["subject"], spec["class"], current)
     errors = []
-    for i, t in enumerate(spec["tasks"], 1):
+    for i, t in enumerate(spec.get("tasks") or [], 1):
         e = validate_task(t, i)
         errors += e
         if not any("topics" in x for x in e) and isinstance(t, dict):
@@ -367,6 +375,17 @@ footer {{ border-top: .2mm solid #aaa; padding-top: 2mm; font-size: 9pt; margin-
 """
 
 
+
+def cherry_documents(spec, base):
+    """Лист и ключ движком Cherry Studio (HTML/CSS, шрифт Tinos)."""
+    import tempfile
+    cs = cherry_adapter.to_cherry(spec, base, resolve_local, subject_line, is_math)
+    tmp = Path(tempfile.mkdtemp(prefix="sheet-"))
+    cherry_html.build_html(cs, str(tmp / "sheet.html"))
+    cherry_html.build_key_html(cs, str(tmp / "key.html"))
+    return (tmp / "sheet.html").read_text(encoding="utf-8"), (tmp / "key.html").read_text(encoding="utf-8")
+
+
 def browser():
     custom = os.environ.get("BROWSER_BIN")
     if custom and Path(custom).is_file():
@@ -464,10 +483,10 @@ def main():
     path = Path(a.spec).resolve()
     spec = read_json(path)
     validate(spec, a.ktp)
-    sheet = document(spec, False, path.parent)
-    key = document(spec, True, path.parent)
+    sheet, key = cherry_documents(spec, path.parent)
     if a.check:
-        print(f"Проверка пройдена: заданий {len(spec['tasks'])}. Содержание и открытые ответы проверьте отдельно.")
+        n = len(spec["tasks"]) if spec.get("tasks") else sum(len(x.get("items", []) or x.get("figures", []) or []) for x in spec.get("sections", []))
+        print(f"Проверка пройдена: заданий {n}. Содержание и открытые ответы проверьте отдельно.")
         return
 
     out = Path(a.out).resolve()
@@ -486,7 +505,7 @@ def main():
     # если изображение найдено относительно исходного описания.
     saved = dict(spec)
     saved_tasks = []
-    for t in spec["tasks"]:
+    for t in spec.get("tasks") or []:
         t = dict(t)
         for field in ("image", "key_image"):
             if t.get(field):
@@ -496,7 +515,8 @@ def main():
                 except ValueError:
                     t[field] = str(resolved)
         saved_tasks.append(t)
-    saved["tasks"] = saved_tasks
+    if "tasks" in spec:
+        saved["tasks"] = saved_tasks
     if a.ktp:
         resolved = Path(a.ktp).resolve()
         try:
@@ -505,12 +525,8 @@ def main():
             saved["ktp"] = str(resolved)
 
     folder.mkdir(parents=True, exist_ok=True)
-    sheet, pre1 = mathfmt.finish(sheet)
-    key, pre2 = mathfmt.finish(key)
     files[0].write_text(sheet, encoding="utf-8")
     files[1].write_text(key, encoding="utf-8")
-    if 'class="kx' in sheet + key:
-        print("Формулы: " + ("собраны заранее (Node.js)" if pre1 and pre2 else "соберутся в Chrome/Edge при печати PDF; для WeasyPrint нужен Node.js"))
     if spec_out.resolve() != path:
         write_json(spec_out, saved)
     for f in files + [spec_out]:

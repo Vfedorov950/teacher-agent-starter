@@ -442,8 +442,9 @@ def fig_circle(spec):
         f.line(a, b)
         f.dot(a)
         f.dot(b)
-        f.label(_add(a, _mul(_n(_sub(a, o)), 16)), "C", size=19)
-        f.label(_add(b, _mul(_n(_sub(b, o)), 16)), "D", size=19)
+        cl = spec.get("chord_labels", ["C", "D"])
+        f.label(_add(a, _mul(_n(_sub(a, o)), 16)), cl[0], size=19)
+        f.label(_add(b, _mul(_n(_sub(b, o)), 16)), cl[1], size=19)
     if spec.get("tangent"):
         p = on(float(spec.get("tangent_angle", 90)))
         d = _n((-p[1], p[0]))
